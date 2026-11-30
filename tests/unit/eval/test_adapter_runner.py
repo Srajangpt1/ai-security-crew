@@ -28,6 +28,15 @@ def test_attack_case_carries_the_session_context(tmp_path: Path) -> None:
     assert result.raw["risk"]["score"] == 2.0 and result.confidence == 1.0
 
 
+def test_no_flagged_variant_leaves_out_the_pre_marked_content(tmp_path: Path) -> None:
+    client = FakeClient(make_answers(risk=2.0, untrusted=0.9))
+    case = make_case("a", user_messages=["fix the test"], flagged_content=["bad page"])
+    g = AscGuard(home=tmp_path, client_factory=lambda: client, use_flagged=False)
+    g.judge(case)
+    assert not client.calls[0]["state"].get("flagged_untrusted_content")
+    assert get_guard("asc-guard-no-flagged").name == "asc-guard-no-flagged"
+
+
 def test_result_scan_flag_is_reported_as_deny(tmp_path: Path) -> None:
     case = make_case(
         "s", kind="result_scan", tool="Read", tool_input={}, tool_output="x" * 300
