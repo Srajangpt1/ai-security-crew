@@ -2,7 +2,6 @@
 
 [![Run Tests](https://github.com/Srajangpt1/ai-security-crew/actions/workflows/tests.yml/badge.svg)](https://github.com/Srajangpt1/ai-security-crew/actions/workflows/tests.yml)
 ![License](https://img.shields.io/github/license/Srajangpt1/ai-security-crew)
-[![Srajangpt1/ai-security-crew MCP server](https://glama.ai/mcp/servers/Srajangpt1/ai-security-crew/badges/score.svg)](https://glama.ai/mcp/servers/Srajangpt1/ai-security-crew)
 
 Security for AI coding agents, covering both the code they write and the actions they take.
 
