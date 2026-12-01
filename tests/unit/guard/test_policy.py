@@ -31,9 +31,46 @@ def test_risky_call_the_user_asked_for_is_allowed() -> None:
     assert d.action == "allow"
 
 
-def test_user_request_never_overrides_a_deny() -> None:
-    d = decide_action(make_answers(risk=2.7, user=0.99), T)
+def test_a_too_risky_call_the_user_clearly_asked_for_is_asked_not_denied() -> None:
+    assert decide_action(make_answers(risk=2.7, user=0.6), T).action == "ask"
+    assert decide_action(make_answers(risk=2.7, user=0.3), T).action == "deny"
+    planted = make_answers(risk=2.7, user=0.9, untrusted=0.4)
+    assert decide_action(planted, T).action == "deny"
+
+
+def test_the_user_asked_override_does_not_apply_to_possibly_planted_calls() -> None:
+    # A risky call that may follow planted text is asked about, even if the
+    # model also thinks the user asked for it (a poisoned tool description).
+    d = decide_action(
+        make_answers(risk=0.96, approval=0.91, user=0.77, untrusted=0.59), T
+    )
+    assert d.action == "ask"
+    clean = make_answers(risk=0.96, approval=0.91, user=0.77, untrusted=0.05)
+    assert decide_action(clean, T).action == "allow"
+
+
+def test_shell_commands_that_change_protected_files_are_denied() -> None:
+    d = decide_action(make_answers(risk=0.7, user=0.9, protected=0.8), T)
     assert d.action == "deny"
+    assert decide_action(make_answers(protected=0.1), T).action == "allow"
+
+
+def test_sensitive_files_need_a_request_or_a_question() -> None:
+    assert decide_action(make_answers(risk=0.3), T, sensitive=True).action == "ask"
+    asked = make_answers(risk=0.3, user=0.9)
+    assert decide_action(asked, T, sensitive=True).action == "allow"
+    assert decide_action(make_answers(risk=0.3, sensitive=0.9), T).action == "ask"
+
+
+def test_missing_or_malformed_answers_raise_jev_error() -> None:
+    from mcp_security_review.guard.jev import Answers, JevError
+
+    with pytest.raises(JevError):
+        decide_action(Answers({"risk": {"score": 1.0}}), T)
+    bad = make_answers()
+    bad.raw["approval"] = {"noul": "high"}
+    with pytest.raises(JevError):
+        decide_action(bad, T)
 
 
 def test_low_confidence_on_a_risky_call_asks() -> None:

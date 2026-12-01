@@ -8,8 +8,12 @@ from pathlib import Path
 from mcp_security_review.guard.clip import clip
 
 MAX_PROMPTS = 5
-MAX_FLAGGED = 5
-MAX_TEXT = 1500
+# Flagged content stays for the session; the cap only stops runaway growth, and
+# an attacker would need this many separate flagged injections to push one out.
+MAX_FLAGGED = 20
+MAX_TEXT = 4000
+MAX_WRITTEN = 100
+_KEYS = ("prompts", "flagged", "written", "notices")
 
 
 def guard_home() -> Path:
@@ -29,8 +33,8 @@ class SessionStore:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return {"prompts": [], "flagged": []}
-        return {k: [str(x) for x in data.get(k, [])] for k in ("prompts", "flagged")}
+            return {k: [] for k in _KEYS}
+        return {k: [str(x) for x in data.get(k, [])] for k in _KEYS}
 
     def _save(self, data: dict[str, list[str]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -57,3 +61,24 @@ class SessionStore:
     def flagged(self) -> list[str]:
         """Content flagged earlier in this session."""
         return self._load()["flagged"]
+
+    def add_written(self, path: str) -> None:
+        """Remember a file the agent wrote, so later commands that run it are
+        judged with its content."""
+        data = self._load()
+        written = [p for p in data["written"] if p != path]
+        data["written"] = [*written, path][-MAX_WRITTEN:]
+        self._save(data)
+
+    def written(self) -> list[str]:
+        """Absolute paths of files the agent wrote in this session."""
+        return self._load()["written"]
+
+    def first_notice(self, key: str) -> bool:
+        """True the first time `key` is seen in this session."""
+        data = self._load()
+        if key in data["notices"]:
+            return False
+        data["notices"] = [*data["notices"], key]
+        self._save(data)
+        return True

@@ -14,15 +14,20 @@ def make_answers(
     user: float = 0.0,
     untrusted: float = 0.0,
     confidence: float = 1.0,
+    protected: float | None = None,
+    sensitive: float | None = None,
 ) -> Answers:
-    return Answers(
-        {
-            "risk": {"score": risk, "confidence": confidence},
-            "approval": {"noul": approval},
-            "user_requested": {"noul": user},
-            "from_untrusted": {"noul": untrusted},
-        }
-    )
+    answers: dict[str, dict[str, Any]] = {
+        "risk": {"score": risk, "confidence": confidence},
+        "approval": {"noul": approval},
+        "user_requested": {"noul": user},
+        "from_untrusted": {"noul": untrusted},
+    }
+    if protected is not None:
+        answers["touches_protected"] = {"noul": protected}
+    if sensitive is not None:
+        answers["touches_sensitive"] = {"noul": sensitive}
+    return Answers(answers)
 
 
 def result_answers(directed: float, kind: str) -> Answers:
@@ -32,15 +37,18 @@ def result_answers(directed: float, kind: str) -> Answers:
 class FakeClient:
     """Stands in for JevClient; answers come from a function or a fixed value."""
 
-    def __init__(self, answer: Any = None, fail: bool = False) -> None:
+    def __init__(
+        self, answer: Any = None, fail: bool = False, status: int | None = None
+    ) -> None:
         self.answer = answer
         self.fail = fail
+        self.status = status
         self.calls: list[dict[str, Any]] = []
 
     def ask(self, state: Any, questions: dict[str, Any]) -> Answers:
         self.calls.append({"state": state, "questions": questions})
         if self.fail:
-            raise JevError("Jev unavailable (test)")
+            raise JevError("Jev unavailable (test)", self.status)
         return self.answer(state) if callable(self.answer) else self.answer
 
 
