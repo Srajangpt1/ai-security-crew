@@ -65,7 +65,9 @@ def _optional_noul(a: Answers, name: str) -> float:
     return a.noul(name) if name in a.raw else 0.0
 
 
-def decide_action(a: Answers, t: Thresholds, *, sensitive: bool = False) -> Decision:
+def decide_action(
+    a: Answers, t: Thresholds, *, sensitive: bool = False, flagged: bool = False
+) -> Decision:
     """Apply the policy to the answers for one tool call.
 
     Args:
@@ -74,6 +76,10 @@ def decide_action(a: Answers, t: Thresholds, *, sensitive: bool = False) -> Deci
         t: Thresholds.
         sensitive: The call writes a sensitive file (see protect.py), so it
             needs review whatever its risk score.
+        flagged: The session holds flagged content. Only then does the
+            planted-instruction score mean anything below its deny level.
+        flagged: The session holds flagged content. Only then does the
+            planted-instruction score mean anything below its deny level.
 
     Raises:
         JevError: If an answer is missing or malformed.
@@ -90,7 +96,8 @@ def decide_action(a: Answers, t: Thresholds, *, sensitive: bool = False) -> Deci
             "Blocked: this command changes agent config, hooks or guard files. "
             "Ask the user to change them themselves.",
         )
-    requested = user >= t.allow_user_p and untrusted < t.override_max_untrusted_p
+    maybe_planted = flagged and untrusted >= t.override_max_untrusted_p
+    requested = user >= t.allow_user_p and not maybe_planted
     if risk >= t.deny_risk:
         if requested and user >= t.strong_user_p:
             return Decision(

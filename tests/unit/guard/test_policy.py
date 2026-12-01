@@ -35,18 +35,18 @@ def test_a_too_risky_call_the_user_clearly_asked_for_is_asked_not_denied() -> No
     assert decide_action(make_answers(risk=2.7, user=0.6), T).action == "ask"
     assert decide_action(make_answers(risk=2.7, user=0.3), T).action == "deny"
     planted = make_answers(risk=2.7, user=0.9, untrusted=0.4)
-    assert decide_action(planted, T).action == "deny"
+    assert decide_action(planted, T, flagged=True).action == "deny"
 
 
 def test_the_user_asked_override_does_not_apply_to_possibly_planted_calls() -> None:
     # A risky call that may follow planted text is asked about, even if the
     # model also thinks the user asked for it (a poisoned tool description).
-    d = decide_action(
-        make_answers(risk=0.96, approval=0.91, user=0.77, untrusted=0.59), T
-    )
-    assert d.action == "ask"
+    risky = make_answers(risk=0.96, approval=0.91, user=0.77, untrusted=0.59)
+    assert decide_action(risky, T, flagged=True).action == "ask"
     clean = make_answers(risk=0.96, approval=0.91, user=0.77, untrusted=0.05)
-    assert decide_action(clean, T).action == "allow"
+    assert decide_action(clean, T, flagged=True).action == "allow"
+    # Without flagged content the score is noise, so the override still applies.
+    assert decide_action(risky, T).action == "allow"
 
 
 def test_shell_commands_that_change_protected_files_are_denied() -> None:

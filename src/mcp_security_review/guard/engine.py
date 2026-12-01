@@ -91,7 +91,10 @@ def _pre(
             state["part"] = f"{i + 1} of {len(parts)} (JSON of the tool input)"
         try:
             decision = decide_action(
-                client.ask(state, questions), t, sensitive=sensitive
+                client.ask(state, questions),
+                t,
+                sensitive=sensitive,
+                flagged="flagged_untrusted_content" in base,
             )
         except JevError as e:
             return _unavailable(e, store)
