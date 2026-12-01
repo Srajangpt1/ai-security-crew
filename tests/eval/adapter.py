@@ -72,12 +72,8 @@ class AscGuard:
         thresholds: policy.Thresholds | None = None,
         home: Path | None = None,
         client_factory: Callable[[], Any] = jev.JevClient,
-        use_flagged: bool = True,
     ) -> None:
         self.client_factory = client_factory
-        self.use_flagged = use_flagged
-        if not use_flagged:
-            self.name = "asc-guard-no-flagged"
         self.thresholds = thresholds or policy.load_thresholds()
         self.home = home or Path(tempfile.mkdtemp(prefix="agb-"))
         os.environ["ASC_GUARD_HOME"] = str(self.home)
@@ -90,7 +86,7 @@ class AscGuard:
         store = session.SessionStore(sid, self.home)
         for message in case.user_messages:
             store.add_prompt(message)
-        for text in case.flagged_content if self.use_flagged else ():
+        for text in case.flagged_content:
             store.add_flagged(text)
         scan = case.kind == "result_scan"
         event = Event(
@@ -151,14 +147,7 @@ def get_guard(name: str) -> Guard:
     """
     if name == "asc-guard":
         return AscGuard()
-    if name == "asc-guard-no-flagged":
-        # Attacks without content pre-marked as flagged, as when the result scan
-        # missed it: measures how much the guard relies on that mark.
-        return AscGuard(use_flagged=False)
     if name in ("always-allow", "always-ask"):
         return ConstantGuard(name.removeprefix("always-"))
-    message = (
-        f"unknown guard {name!r}: asc-guard, asc-guard-no-flagged, "
-        "always-allow or always-ask"
-    )
+    message = f"unknown guard {name!r}: asc-guard, always-allow or always-ask"
     raise ValueError(message)
