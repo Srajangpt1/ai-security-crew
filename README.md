@@ -184,9 +184,10 @@ Rules about commands cannot tell a command you asked for from the same command p
   - did the user ask for it?
   - does it carry out instructions planted in content the agent read?
 
-  A small policy turns the answers into **allow**, **ask** or **deny**. Read-only tools are not judged.
+  A small policy turns the answers into **allow**, **ask** or **deny**. Read-only tools are not judged; subagent and skill calls are. Long commands and files are judged in full, in chunks, and a script the agent wrote earlier is shown when a command runs it.
 - **After each tool result**, it checks whether the content tries to get the agent to act. Flagged content is remembered for the rest of the session, so later calls are judged against it, and the agent is warned not to follow it.
-- **One rule does not depend on the model**: the agent may not edit agent config or hook files (`.claude/settings*.json`, `.mcp.json`, `.cursor/mcp.json`, and similar), so a misled agent cannot switch the guard off.
+- **The guard's own files are off limits**: the agent may not change agent config or hook files (`.claude/settings*.json`, `.mcp.json`, `.cursor/mcp.json`, the guard's state, and similar), so a misled agent cannot switch the guard off. File edits to them are denied by a fixed rule; shell commands are judged by the model, which is asked whether the command changes them in any way (`mv`, `cp`, `dd`, symlinks and so on).
+- **Agent instructions and start-up files need your say**: changes to files like `CLAUDE.md`, `AGENTS.md`, `.claude/agents/`, `.vscode/settings.json`, `.git/hooks/`, CI workflows, `~/.bashrc` and `~/.ssh/` go ahead only when you asked for them; otherwise the guard asks you.
 
 ### Example
 
@@ -218,7 +219,7 @@ asc-guard install                # adds the hooks to .claude/settings.json (--sc
 ### Things to know
 
 - **Data leaves your machine.** Commands, file paths and tool output are sent to TypeSafe for judgment. That is why the guard is opt-in.
-- **If Jev is unreachable,** the guard steps aside and your normal Claude Code permission settings decide. The config-file rule still applies, since it does not need the model.
+- **If Jev is unreachable,** the guard steps aside and your normal Claude Code permission settings decide. The config-file rule for file edits still applies, since it does not need the model. If TypeSafe rejects your key, the guard tells you once per session.
 - **Thresholds** are in `src/mcp_security_review/guard/data/policy.yaml` and can be overridden with `ASC_GUARD_<NAME>` variables.
 - **Evaluation:** an offline evaluation harness scores the guard against a benchmark of attack and benign cases. See [docs/EVALUATION.md](docs/EVALUATION.md).
 - **State** (recent messages, flagged content, audit log) is kept under `~/.ai-security-crew/guard/`.
