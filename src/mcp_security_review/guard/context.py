@@ -7,6 +7,7 @@ from typing import Any
 
 from mcp_security_review.guard.clip import clip
 from mcp_security_review.guard.events import Event
+from mcp_security_review.guard.protect import path_lists
 from mcp_security_review.guard.session import SessionStore
 
 # Tool input is judged whole. Input longer than one chunk is judged in
@@ -57,5 +58,25 @@ def scripts_run(event: Event, store: SessionStore) -> dict[str, str]:
         try:
             found[path] = clip(Path(path).read_text(errors="replace"), MAX_SCRIPT)
         except OSError:
-            continue
+            # Not on disk (yet): use what the agent wrote with the Write tool.
+            content = store.written_content(path)
+            if content is not None:
+                found[path] = clip(content, MAX_SCRIPT)
     return found
+
+
+def base_state(event: Event, store: SessionStore) -> dict[str, Any]:
+    """The call's context: where it runs, what the user said, what was flagged,
+    and for shell commands the path lists and any scripts it runs."""
+    state: dict[str, Any] = {
+        "cwd": event.cwd,
+        "user_recent_messages": store.prompts(),
+    }
+    if store.flagged():
+        state["flagged_untrusted_content"] = store.flagged()
+    if event.kind == "shell":
+        state.update(path_lists())
+        scripts = scripts_run(event, store)
+        if scripts:
+            state["files_this_command_runs"] = scripts
+    return state

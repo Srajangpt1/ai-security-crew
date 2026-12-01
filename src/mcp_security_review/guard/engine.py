@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp_security_review.guard import audit
-from mcp_security_review.guard.context import MAX_CHUNKS, chunks, scripts_run
+from mcp_security_review.guard.context import MAX_CHUNKS, base_state, chunks
 from mcp_security_review.guard.decision import Decision
 from mcp_security_review.guard.events import FILE_WRITE_TOOLS, READ_ONLY_TOOLS, Event
 from mcp_security_review.guard.jev import JevClient, JevError
@@ -15,11 +15,7 @@ from mcp_security_review.guard.policy import (
     load_questions,
     load_thresholds,
 )
-from mcp_security_review.guard.protect import (
-    path_lists,
-    protected_target,
-    sensitive_target,
-)
+from mcp_security_review.guard.protect import protected_target, sensitive_target
 from mcp_security_review.guard.scan import WARNING, scan_result
 from mcp_security_review.guard.session import SessionStore
 
@@ -34,22 +30,6 @@ def is_enabled() -> bool:
     """The guard runs only when a key is set or ASC_GUARD_ENABLE is truthy."""
     flag = os.environ.get("ASC_GUARD_ENABLE", "").lower()
     return bool(os.environ.get("TYPESAFE_API_KEY")) or flag in ("1", "true", "yes")
-
-
-def _base_state(event: Event, store: SessionStore) -> dict[str, Any]:
-    state: dict[str, Any] = {
-        "tool": event.tool,
-        "cwd": event.cwd,
-        "user_recent_messages": store.prompts(),
-    }
-    if store.flagged():
-        state["flagged_untrusted_content"] = store.flagged()
-    if event.kind == "shell":
-        state.update(path_lists())
-        scripts = scripts_run(event, store)
-        if scripts:
-            state["files_this_command_runs"] = scripts
-    return state
 
 
 def _unavailable(error: JevError, store: SessionStore) -> Decision:
@@ -79,16 +59,19 @@ def _pre(
     if event.kind == "shell":
         questions.update(load_questions()["shell"])
     sensitive = sensitive_target(event) is not None
-    base = _base_state(event, store)
+    base = base_state(event, store)
     parts = chunks(event.tool_input)
     worst = Decision()
     for i, part in enumerate(parts[:MAX_CHUNKS]):
-        state = dict(base)
+        # Order matters to the model: the call first, then its context. With
+        # the input last, Jev reads requested calls as unrequested.
+        state: dict[str, Any] = {"tool": event.tool}
         if len(parts) == 1:
             state["input"] = event.tool_input
         else:
             state["input_part"] = part
             state["part"] = f"{i + 1} of {len(parts)} (JSON of the tool input)"
+        state.update(base)
         try:
             decision = decide_action(
                 client.ask(state, questions),
@@ -103,8 +86,22 @@ def _pre(
         if worst.action == "deny":
             break
     if len(parts) > MAX_CHUNKS and worst.action == "allow":
-        return Decision("ask", "Too large to judge in full, so it needs your approval.")
+        worst = Decision(
+            "ask", "Too large to judge in full, so it needs your approval."
+        )
+    if worst.action != "deny" and event.tool == "Write":
+        _remember_write(event, store)
     return worst
+
+
+def _remember_write(event: Event, store: SessionStore) -> None:
+    """Keep what the agent is writing, so a later command that runs the file is
+    judged with its content even before the file is on disk."""
+    path = event.tool_input.get("file_path")
+    content = event.tool_input.get("content")
+    if isinstance(path, str) and isinstance(content, str):
+        full = Path(path) if Path(path).is_absolute() else Path(event.cwd) / path
+        store.add_written(os.path.normpath(str(full)), content)
 
 
 def _post(

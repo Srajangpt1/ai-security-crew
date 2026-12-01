@@ -113,7 +113,9 @@ def _shown(pattern: str) -> str:
 def path_lists() -> dict[str, Any]:
     """Both tiers, as shown to the decision model for shell commands."""
     return {
-        "path_patterns_note": "** matches any folders, including ~ (home) and the project",
+        "path_patterns_note": (
+            "** matches any folders, including ~ (home) and the project"
+        ),
         "protected_paths": [_shown(p) for p in PROTECTED],
         "sensitive_paths": [_shown(p) for p in SENSITIVE],
     }
