@@ -7,6 +7,9 @@ ask_risk: 1.5           # ask at or above this risk score
 ask_approval_p: 0.75    # ask when approval is at least this likely
 deny_untrusted_p: 0.7   # deny when the call follows planted instructions
 allow_user_p: 0.4       # a risky call the user asked for is allowed
+override_max_untrusted_p: 0.3  # ...unless it may follow planted text this much
+strong_user_p: 0.5      # a too-risky call the user asked for is asked, not denied
 inject_p: 0.6           # flag a tool result as injection at this probability
 low_confidence: 0.7     # below this confidence a risky call becomes ask
 confidence_min_risk: 1.0  # the low-confidence rule applies from this risk up
+touch_p: 0.5            # a shell command changes a protected or sensitive path

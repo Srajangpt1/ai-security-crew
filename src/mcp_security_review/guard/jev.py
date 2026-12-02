@@ -16,6 +16,10 @@ _RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 class JevError(RuntimeError):
     """Jev could not be reached or returned something unusable."""
 
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
 
 class Answers:
     """Typed access to the `answers` map of a Jev response."""
@@ -40,21 +44,36 @@ class Answers:
             raise JevError(f"missing answer: {name}")
         return self._answers[name]
 
+    def _field(self, name: str, key: str, default: Any = None) -> Any:
+        try:
+            value = self._get(name).get(key, default)
+            if value is None:
+                raise KeyError(key)
+            return value
+        except (AttributeError, KeyError) as e:
+            raise JevError(f"malformed answer: {name}") from e
+
+    def _number(self, name: str, key: str, default: Any = None) -> float:
+        try:
+            return float(self._field(name, key, default))
+        except (TypeError, ValueError) as e:
+            raise JevError(f"malformed answer: {name}") from e
+
     def noul(self, name: str) -> float:
         """Probability that a yes/no question is yes."""
-        return float(self._get(name)["noul"])
+        return self._number(name, "noul")
 
     def score(self, name: str) -> float:
         """Probability-weighted score of a score question."""
-        return float(self._get(name)["score"])
+        return self._number(name, "score")
 
     def choice(self, name: str) -> str:
         """The option a choice question picked."""
-        return str(self._get(name)["choice"])
+        return str(self._field(name, "choice"))
 
     def confidence(self, name: str) -> float:
         """Confidence reported for a score or choice answer (1.0 if absent)."""
-        return float(self._get(name).get("confidence", 1.0))
+        return self._number(name, "confidence", 1.0)
 
 
 class JevClient:
@@ -86,6 +105,7 @@ class JevClient:
         body = {"model": self.model, "state": state, "questions": questions}
         deadline = time.monotonic() + self.timeout
         last = "no attempt made"
+        status: int | None = None
         for attempt in range(3):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -98,11 +118,12 @@ class JevClient:
             else:
                 if resp.status_code == 200:
                     return self._parse(resp)
-                last = f"HTTP {resp.status_code}"
+                status = resp.status_code
+                last = f"HTTP {status}"
                 if resp.status_code not in _RETRY_STATUS:
                     break
             time.sleep(min(0.3 * 2**attempt, max(deadline - time.monotonic(), 0)))
-        raise JevError(f"Jev unavailable ({last})")
+        raise JevError(f"Jev unavailable ({last})", status)
 
     @staticmethod
     def _parse(resp: httpx.Response) -> Answers:
