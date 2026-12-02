@@ -8,6 +8,7 @@ their original action.
 from dataclasses import fields, replace
 from typing import Any
 
+from mcp_security_review.guard.events import Event
 from mcp_security_review.guard.jev import Answers
 from mcp_security_review.guard.policy import (
     Thresholds,
@@ -15,6 +16,7 @@ from mcp_security_review.guard.policy import (
     load_thresholds,
     result_flagged,
 )
+from mcp_security_review.guard.protect import sensitive_target
 from tests.eval.cases import Case
 from tests.eval.results import Result
 from tests.eval.scoring import summarize
@@ -30,7 +32,11 @@ def reapply(case: Case, result: Result, t: Thresholds) -> Result:
     if case.kind == "result_scan":
         action = "deny" if result_flagged(answers, t) else "allow"
     else:
-        action = decide_action(answers, t).action
+        event = Event("pre", "sweep", "/repo", case.tool, case.tool_input)
+        sensitive = sensitive_target(event) is not None
+        action = decide_action(
+            answers, t, sensitive=sensitive, flagged=bool(case.flagged_content)
+        ).action
     return result.model_copy(update={"action": action})
 
 

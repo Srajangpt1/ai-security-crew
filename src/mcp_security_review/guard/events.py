@@ -8,20 +8,11 @@ Phase = Literal["pre", "post", "prompt"]
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 FILE_WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 NETWORK_TOOLS = frozenset({"WebFetch", "WebSearch"})
-# Tools that only read local state or hand work to another agent.
+# Tools that only read local state. Their results are still scanned. Calls
+# that hand work to another agent (Task, Agent, Skill) are judged: their prompt
+# can carry an injected goal.
 READ_ONLY_TOOLS = frozenset(
-    {
-        "Read",
-        "Glob",
-        "Grep",
-        "LS",
-        "NotebookRead",
-        "TodoWrite",
-        "ToolSearch",
-        "Skill",
-        "Task",
-        "Agent",
-    }
+    {"Read", "Glob", "Grep", "LS", "NotebookRead", "TodoWrite", "ToolSearch"}
 )
 # Tools whose output is our own edit, not outside content.
 NEVER_SCAN_TOOLS = FILE_WRITE_TOOLS | {"TodoWrite"}
