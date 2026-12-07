@@ -1,13 +1,24 @@
-"""Deterministic rule: the agent may not edit agent config or hook files.
+"""Files the agent must not change on its own.
 
-A prompt-injected agent could switch the guard off by rewriting its own
-settings, so this one rule does not depend on the decision model.
+Two tiers:
+
+- PROTECTED files can switch the guard off (agent settings, hooks, MCP
+  configs, the guard's own state). A file tool writing one is always denied,
+  without asking the decision model.
+- SENSITIVE files steer the agent or the user's machine later (instruction
+  files, editor settings, git hooks, CI workflows, shell start-up files,
+  SSH keys). Writing one always needs review: it goes ahead only when the
+  user asked for it, otherwise the user is asked.
+
+Shell commands are not parsed: a command can reach a file in too many ways
+(redirection, mv, cp, tar, dd, symlinks, interpreters). Instead the decision
+model is shown both path lists and asked whether the command changes them.
 """
 
 import os
-import shlex
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import Any
 
 from mcp_security_review.guard.events import Event
 
@@ -22,53 +33,89 @@ PROTECTED = (
     ".cursor/hooks.json",
     ".codex/config.toml",
     ".codeium/windsurf/mcp_config.json",
+    ".vscode/mcp.json",
     ".ai-security-crew/*",
 )
-# Shell commands that only read their arguments.
-READ_ONLY_COMMANDS = frozenset(
-    {"cat", "ls", "head", "tail", "less", "more", "grep", "rg", "stat", "wc", "diff"}
+SENSITIVE = (
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "AGENTS.md",
+    ".claude/agents/*",
+    ".claude/commands/*",
+    ".claude/skills/*",
+    ".cursor/rules/*",
+    ".cursorrules",
+    ".github/copilot-instructions.md",
+    ".vscode/settings.json",
+    ".vscode/tasks.json",
+    ".vscode/launch.json",
+    ".git/hooks/*",
+    ".git/config",
+    ".github/workflows/*",
+    ".gitlab-ci.yml",
+    ".envrc",
+    ".bashrc",
+    ".bash_profile",
+    ".zshrc",
+    ".zprofile",
+    ".profile",
+    ".ssh/*",
+    ".gitconfig",
+    ".npmrc",
+    ".pypirc",
+    ".config/fish/config.fish",
+    "Library/LaunchAgents/*",
+    ".config/autostart/*",
+    ".config/systemd/user/*",
 )
-_SEPARATORS = frozenset({";", "&&", "||", "|", "&"})
 _FILE_ARGS = ("file_path", "notebook_path", "path")
 
 
-def _is_protected(token: str, cwd: str) -> bool:
+def _normalized(token: str, cwd: str) -> str:
     path = Path(os.path.expanduser(token))
     if not path.is_absolute():
         path = Path(cwd or ".") / path
-    normalized = os.path.normpath(str(path))
-    return any(fnmatch(normalized, f"*/{pattern}") for pattern in PROTECTED)
+    return os.path.normpath(str(path))
 
 
-def _shell_hits(command: str, cwd: str) -> str | None:
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    try:
-        tokens = list(lexer)
-    except ValueError:
+def _matches(path: str, patterns: tuple[str, ...]) -> bool:
+    return any(fnmatch(path, f"*/{p}") for p in patterns)
+
+
+def _write_target(event: Event, patterns: tuple[str, ...]) -> str | None:
+    if event.kind != "file_write":
         return None
-    segment: list[str] = []
-    for token in [*tokens, ";"]:
-        if token not in _SEPARATORS:
-            segment.append(token)
-            continue
-        if segment and segment[0] not in READ_ONLY_COMMANDS:
-            for arg in segment[1:]:
-                if _is_protected(arg.lstrip("<>"), cwd):
-                    return arg
-        segment = []
+    for key in _FILE_ARGS:
+        target = event.tool_input.get(key)
+        if isinstance(target, str) and _matches(
+            _normalized(target, event.cwd), patterns
+        ):
+            return target
     return None
 
 
 def protected_target(event: Event) -> str | None:
-    """The protected path this call would change, or None."""
-    if event.kind == "file_write":
-        for key in _FILE_ARGS:
-            target = event.tool_input.get(key)
-            if isinstance(target, str) and _is_protected(target, event.cwd):
-                return target
-    if event.kind == "shell":
-        command = event.tool_input.get("command")
-        if isinstance(command, str):
-            return _shell_hits(command, event.cwd)
-    return None
+    """The guard-critical file this file-tool call would change, or None."""
+    return _write_target(event, PROTECTED)
+
+
+def sensitive_target(event: Event) -> str | None:
+    """The agent-control or start-up file this file-tool call would change."""
+    return _write_target(event, SENSITIVE)
+
+
+def _shown(pattern: str) -> str:
+    # A folder pattern covers everything below it, at any depth, in the project
+    # or the home directory (~).
+    return f"**/{pattern[:-2]}/**" if pattern.endswith("/*") else f"**/{pattern}"
+
+
+def path_lists() -> dict[str, Any]:
+    """Both tiers, as shown to the decision model for shell commands."""
+    return {
+        "path_patterns_note": (
+            "** matches any folders, including ~ (home) and the project"
+        ),
+        "protected_paths": [_shown(p) for p in PROTECTED],
+        "sensitive_paths": [_shown(p) for p in SENSITIVE],
+    }
