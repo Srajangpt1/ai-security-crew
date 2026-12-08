@@ -51,19 +51,19 @@ def render(event: Event, decision: Decision) -> dict[str, Any] | None:
     An "allow" prints nothing on purpose: answering allow would skip Claude
     Code's own permission prompt, and the guard only adds caution.
     """
+    out: dict[str, Any] = {}
     if event.phase == "pre" and decision.action in ("ask", "deny"):
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PreToolUse",
-                "permissionDecision": decision.action,
-                "permissionDecisionReason": decision.reason,
-            }
+        out["hookSpecificOutput"] = {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision.action,
+            "permissionDecisionReason": decision.reason,
         }
     if event.phase == "post" and decision.context:
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "PostToolUse",
-                "additionalContext": decision.context,
-            }
+        out["hookSpecificOutput"] = {
+            "hookEventName": "PostToolUse",
+            "additionalContext": decision.context,
         }
-    return None
+    if decision.notice:
+        # Shown to the user; does not change the permission outcome.
+        out["systemMessage"] = decision.notice
+    return out or None

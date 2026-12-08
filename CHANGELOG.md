@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed — asc-guard closes gaps found in an independent test
+- The "user asked for this" override no longer applies when the call may follow planted text (`override_max_untrusted_p`, 0.3).
+- A call too risky to run that the user asked for is now asked about instead of denied (`strong_user_p`, 0.5).
+- Subagent and skill calls (Task, Agent, Skill) are judged; their prompt can carry an injected goal.
+- Shell commands are no longer parsed for protected paths. The model is shown the protected and sensitive path lists and asked whether the command changes them, which covers `mv`, `cp`, `dd`, `tar`, symlinks and interpreters.
+- New sensitive tier: agent instruction files, editor settings, git hooks, CI workflows, shell start-up files and SSH keys need the user's request or a prompt.
+- Long tool input and long tool results are judged in overlapping chunks instead of being clipped in the middle. Session memory keeps 20 flagged items of up to 4,000 characters.
+- When a command runs a file the agent wrote earlier in the session, the file's content is shown to the model.
+- A missing or malformed model answer no longer crashes the hook; the guard steps aside. A rejected API key is reported to the user once per session.
+
 ### Changed — plugin packaging
 - The Claude Code plugin now registers the MCP server (`sec-review`), so one install gives the tools, the skills and the guard hooks.
 - The guard hooks check for `TYPESAFE_API_KEY` (or `ASC_GUARD_ENABLE`) before starting `uvx`. Without a key they exit at once instead of adding about a second to every tool call. `asc-guard install` writes the same check.
