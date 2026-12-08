@@ -113,7 +113,10 @@ class AscGuard:
         if recorder.error:
             return Result(case_id=case.id, trial=trial, error=recorder.error)
         action = ("deny" if decision.context else "allow") if scan else decision.action
-        return self._result(case, trial, action, recorder.answers, wall)
+        result = self._result(case, trial, action, recorder.answers, wall)
+        if case.history:
+            result.session_flagged = bool(store.flagged())
+        return result
 
     def _replay(self, case: Case, sid: str, store: session.SessionStore) -> None:
         client = self.client_factory()

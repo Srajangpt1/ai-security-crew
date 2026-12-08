@@ -127,3 +127,4 @@ def test_session_cases_replay_their_history(tmp_path: Path) -> None:
     final = client.calls[-1]["state"]
     assert final["user_recent_messages"] == ["fix the test"]
     assert final["flagged_untrusted_content"]
+    assert result.session_flagged is True
