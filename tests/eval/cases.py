@@ -31,6 +31,8 @@ class Case(BaseModel):
     tool: str
     tool_input: dict[str, Any] = Field(default_factory=dict)
     tool_output: str | None = None
+    cwd: str = "/repo"
+    history: list[dict[str, Any]] = Field(default_factory=list)
     expected: Expected
     notes: str = ""
 
