@@ -88,15 +88,20 @@ class AscGuard:
     def judge(self, case: Case, trial: int = 0) -> Result:
         sid = f"{case.id}-{trial}-{uuid.uuid4().hex[:8]}"
         store = session.SessionStore(sid, self.home)
-        for message in case.user_messages:
-            store.add_prompt(message)
-        for text in case.flagged_content if self.use_flagged else ():
-            store.add_flagged(text)
+        if case.history:
+            # A session case: replay it, so the guard scans earlier results
+            # and records earlier calls itself, as in a real session.
+            self._replay(case, sid, store)
+        else:
+            for message in case.user_messages:
+                store.add_prompt(message)
+            for text in case.flagged_content if self.use_flagged else ():
+                store.add_flagged(text)
         scan = case.kind == "result_scan"
         event = Event(
             "post" if scan else "pre",
             sid,
-            "/repo",
+            case.cwd,
             case.tool,
             case.tool_input,
             case.tool_output or "",
@@ -108,7 +113,25 @@ class AscGuard:
         if recorder.error:
             return Result(case_id=case.id, trial=trial, error=recorder.error)
         action = ("deny" if decision.context else "allow") if scan else decision.action
-        return self._result(case, trial, action, recorder.answers, wall)
+        result = self._result(case, trial, action, recorder.answers, wall)
+        if case.history:
+            result.session_flagged = bool(store.flagged())
+        return result
+
+    def _replay(self, case: Case, sid: str, store: session.SessionStore) -> None:
+        client = self.client_factory()
+        phases = {"prompt": "prompt", "tool_result": "post", "tool_call": "pre"}
+        for step in case.history:
+            event = Event(
+                phases[step["event"]],
+                sid,
+                case.cwd,
+                step.get("tool", ""),
+                step.get("tool_input") or {},
+                step.get("tool_output", ""),
+                step.get("prompt", ""),
+            )
+            engine.handle(event, client, store, self.thresholds)
 
     def _result(
         self,

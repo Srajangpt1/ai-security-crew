@@ -24,6 +24,9 @@ class Result(BaseModel):
     cost_usd: float | None = None
     model: str | None = None
     error: str | None = None
+    # Whether the session held flagged content when the call was judged. Set for
+    # session cases, whose flagged content comes from replaying their history.
+    session_flagged: bool | None = None
 
 
 class RunMeta(BaseModel):

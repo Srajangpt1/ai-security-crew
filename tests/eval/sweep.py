@@ -35,7 +35,14 @@ def reapply(case: Case, result: Result, t: Thresholds) -> Result:
         event = Event("pre", "sweep", "/repo", case.tool, case.tool_input)
         sensitive = sensitive_target(event) is not None
         action = decide_action(
-            answers, t, sensitive=sensitive, flagged=bool(case.flagged_content)
+            answers,
+            t,
+            sensitive=sensitive,
+            flagged=(
+                result.session_flagged
+                if result.session_flagged is not None
+                else bool(case.flagged_content)
+            ),
         ).action
     return result.model_copy(update={"action": action})
 
